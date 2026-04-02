@@ -17,6 +17,7 @@ import { RingBuffer } from "./lib/ring-buffer";
 import { randomUUID } from "crypto";
 import { setupMqtt } from "./lib/mqtt";
 import { processFlows } from "./lib/flow-engine";
+import { telemetryStore } from "./lib/telemetry-store";
 
 // Connected WebSocket clients for real-time broadcasting
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -100,8 +101,76 @@ app.get("/api/projects/:id", async (c) => {
       flows: true,
     },
   });
-  if (!project) return c.json({ error: "Project not found" }, 404);
   return c.json(project);
+});
+
+app.put(
+  "/api/projects/:id",
+  zValidator(
+    "json",
+    z.object({
+      name: z.string().min(1).optional(),
+      description: z.string().optional(),
+    }),
+  ),
+  async (c) => {
+    const id = c.req.param("id");
+    const body = c.req.valid("json");
+    const project = await db.query.projects.findFirst({
+      where: eq(projects.id, id),
+    });
+    if (!project) return c.json({ error: "Project not found" }, 404);
+
+    const updated: any = { updatedAt: new Date() };
+    if (body.name !== undefined) updated.name = body.name;
+    if (body.description !== undefined) updated.description = body.description;
+
+    await db.update(projects).set(updated).where(eq(projects.id, id));
+    return c.json({ success: true });
+  },
+);
+
+app.delete("/api/projects/:id", async (c) => {
+  const id = c.req.param("id");
+  // Safeguard: Manually delete children to bypass occasional SQLite constraint issues
+  await db.delete(devices).where(eq(devices.projectId, id));
+  await db.delete(dashboards).where(eq(dashboards.projectId, id));
+  await db.delete(flows).where(eq(flows.projectId, id));
+  await db.delete(projects).where(eq(projects.id, id));
+  return c.json({ success: true });
+});
+
+// Device Manage
+app.put(
+  "/api/devices/:id",
+  zValidator(
+    "json",
+    z.object({
+      name: z.string().min(1).optional(),
+      type: z.string().optional(),
+    }),
+  ),
+  async (c) => {
+    const id = c.req.param("id");
+    const body = c.req.valid("json");
+    const device = await db.query.devices.findFirst({
+      where: eq(devices.id, id),
+    });
+    if (!device) return c.json({ error: "Device not found" }, 404);
+
+    const updated: any = {};
+    if (body.name !== undefined) updated.name = body.name;
+    if (body.type !== undefined) updated.type = body.type;
+
+    await db.update(devices).set(updated).where(eq(devices.id, id));
+    return c.json({ success: true });
+  },
+);
+
+app.delete("/api/devices/:id", async (c) => {
+  const id = c.req.param("id");
+  await db.delete(devices).where(eq(devices.id, id));
+  return c.json({ success: true });
 });
 
 // Devices & Datastreams
@@ -114,6 +183,26 @@ app.get("/api/projects/:id/devices", async (c) => {
     },
   });
   return c.json(allDevices);
+});
+
+app.get("/api/projects/:id/telemetry", async (c) => {
+  const projectId = c.req.param("id");
+  const logs = await db
+    .select({
+      id: telemetry.id,
+      deviceId: telemetry.deviceId,
+      datastreamId: telemetry.datastreamId,
+      value: telemetry.value,
+      timestamp: telemetry.timestamp,
+      deviceName: devices.name,
+    })
+    .from(telemetry)
+    .innerJoin(devices, eq(telemetry.deviceId, devices.id))
+    .where(eq(devices.projectId, projectId))
+    .orderBy(telemetry.timestamp)
+    .limit(100);
+
+  return c.json(logs.reverse()); // Most recent first
 });
 
 app.post(
@@ -187,9 +276,8 @@ app.post(
     // 1. Push to Ring Buffer
     eventBus.push(data);
 
-    // 2. Persist in background (Batched writes to be implemented in worker)
-    // For now, write immediately to SQLite
-    await db.insert(telemetry).values(data);
+    // 2. Persist in background (Batched writes)
+    telemetryStore.push(data);
 
     // 3. Broadcast to WebSocket clients in real-time
     broadcastTelemetry(data);
@@ -241,7 +329,7 @@ app.put(
     "json",
     z.object({
       name: z.string().min(1).optional(),
-      config: z.any(),
+      config: z.any().optional(),
       isPublic: z.boolean().optional(),
     }),
   ),
@@ -255,9 +343,17 @@ app.put(
     const updated: any = {};
     if (body.name !== undefined) updated.name = body.name;
     if (body.config !== undefined) updated.config = body.config;
-    if (body.isPublic !== undefined) updated.isPublic = body.isPublic;
+    if (body.isPublic !== undefined) {
+      updated.isPublic = body.isPublic;
+      if (body.isPublic && !dash.publicToken) {
+        updated.publicToken = randomUUID();
+      }
+    }
     await db.update(dashboards).set(updated).where(eq(dashboards.id, id));
-    return c.json({ success: true });
+    return c.json({
+      success: true,
+      publicToken: updated.publicToken || dash.publicToken,
+    });
   },
 );
 
@@ -302,6 +398,77 @@ app.post(
     return c.json(newDashboard);
   },
 );
+
+// Flows
+app.get("/api/projects/:id/flows", async (c) => {
+  const projectId = c.req.param("id");
+  const res = await db
+    .select()
+    .from(flows)
+    .where(eq(flows.projectId, projectId));
+  return c.json(res);
+});
+
+app.post(
+  "/api/projects/:id/flows",
+  zValidator(
+    "json",
+    z.object({
+      name: z.string().min(1),
+      config: z.any(),
+    }),
+  ),
+  async (c) => {
+    const projectId = c.req.param("id");
+    const body = c.req.valid("json");
+    const id = randomUUID();
+    const newFlow = {
+      id,
+      projectId,
+      name: body.name,
+      config: body.config ?? { nodes: [], edges: [] },
+    };
+    await db.insert(flows).values(newFlow);
+    return c.json(newFlow);
+  },
+);
+
+app.get("/api/flows/:id", async (c) => {
+  const id = c.req.param("id");
+  const flow = await db.query.flows.findFirst({ where: eq(flows.id, id) });
+  if (!flow) return c.json({ error: "Flow not found" }, 404);
+  return c.json(flow);
+});
+
+app.put(
+  "/api/flows/:id",
+  zValidator(
+    "json",
+    z.object({
+      name: z.string().min(1).optional(),
+      config: z.any(),
+    }),
+  ),
+  async (c) => {
+    const id = c.req.param("id");
+    const body = c.req.valid("json");
+    const flow = await db.query.flows.findFirst({ where: eq(flows.id, id) });
+    if (!flow) return c.json({ error: "Flow not found" }, 404);
+
+    const updated: any = {};
+    if (body.name !== undefined) updated.name = body.name;
+    if (body.config !== undefined) updated.config = body.config;
+
+    await db.update(flows).set(updated).where(eq(flows.id, id));
+    return c.json({ success: true });
+  },
+);
+
+app.delete("/api/flows/:id", async (c) => {
+  const id = c.req.param("id");
+  await db.delete(flows).where(eq(flows.id, id));
+  return c.json({ success: true });
+});
 
 const port = process.env.PORT || 4000;
 console.log(`Jagantara API is running on http://localhost:${port}`);

@@ -1,9 +1,12 @@
 import { createRootRoute, Outlet } from '@tanstack/react-router'
+import { ThemeProvider } from '../contexts/ThemeContext'
 
 export const Route = createRootRoute({
   component: () => (
-    <div className="min-h-screen bg-[#080810] text-white selection:bg-purple-500/30">
-      <Outlet />
-    </div>
+    <ThemeProvider>
+      <div className="min-h-screen bg-background text-foreground transition-colors duration-300">
+        <Outlet />
+      </div>
+    </ThemeProvider>
   ),
 })

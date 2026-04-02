@@ -1,28 +1,35 @@
 import { createFileRoute, Link } from '@tanstack/react-router'
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import GridLayout, { WidthProvider } from 'react-grid-layout'
 import 'react-grid-layout/css/styles.css'
 import 'react-resizable/css/styles.css'
 import { api } from '../services/api'
+import { ConfigModal } from '../components/modals/ConfigModal'
 import { useTelemetry } from '../store/telemetry'
 import { Gauge } from '../components/widgets/Gauge'
 import { Switch } from '../components/widgets/Switch'
 import { ValueDisplay } from '../components/widgets/ValueDisplay'
 import { LineChart } from '../components/widgets/LineChart'
-import { WidgetDesigner, type WidgetConfig } from '../components/widgets/WidgetDesigner'
+import { LED } from '../components/widgets/LED'
+import { Slider } from '../components/widgets/Slider'
 import {
-  Activity, ChevronLeft, Edit2, LayoutGrid,
-  Save, Server, Settings, Smartphone, Wifi, WifiOff, X, Zap,
+  ChevronLeft, Edit2, ToggleLeft, ActivitySquare, Orbit, ArrowUpRight, MonitorPlay,
+  Save, Settings, Plus, Trash2, X, Activity
 } from 'lucide-react'
+import { WIDGET_TYPES, makeWidget, type WidgetConfig } from '../components/widgets/WidgetDesigner'
+import { WidgetConfigModal } from '../components/widgets/WidgetConfigModal'
 
 // ─── react-grid-layout setup ──────────────────────────────────────────────────
 const RGL = WidthProvider(GridLayout)
-const ROW_HEIGHT = 90
+const ROW_HEIGHT = 80
 const GRID_COLS = 12
-const TABS = ['Dashboard', 'Timeline', 'Device Info', 'Actions Log']
-const TIME_RANGES = ['Current', '1H', '6H', '1 Day', '1 Week', '1 Month', 'Custom']
 
 export const Route = createFileRoute('/dashboard/$id')({
+  validateSearch: (search: Record<string, unknown>) => {
+    return {
+      token: (search.token as string) || undefined,
+    }
+  },
   component: DashboardViewer,
 })
 
@@ -35,7 +42,7 @@ function migrateWidgets(raw: any[]): WidgetConfig[] {
     unit: w.unit,
     min: w.min ?? 0,
     max: w.max ?? 100,
-    color: w.color ?? '#a855f7',
+    color: w.color ?? 'var(--primary)',
     x: w.x ?? (i * 3) % GRID_COLS,
     y: w.y ?? Math.floor((i * 3) / GRID_COLS) * 2,
     w: w.w ?? 3,
@@ -43,19 +50,51 @@ function migrateWidgets(raw: any[]): WidgetConfig[] {
   }))
 }
 
-// ─── Widget Grid (react-grid-layout v1 API) ───────────────────────────────────
+function renderWidget(w: WidgetConfig, val: string, onCommand?: (ds: string, val: string) => void) {
+  const num = parseFloat(val || '0')
+  const isOn = val === '1' || val === 'true'
+
+  switch (w.type) {
+    case 'gauge':
+      return <Gauge label={w.label} value={num} min={w.min} max={w.max} unit={w.unit} color={w.color} />
+    case 'switch':
+      return <Switch label={w.label} isOn={isOn} onToggle={(state: boolean) => onCommand?.(w.datastream, state ? '1' : '0')} />
+    case 'value':
+      return <ValueDisplay label={w.label} value={val || '0'} unit={w.unit} color={w.color} />
+    case 'chart':
+      return <LineChart label={w.label} value={num} unit={w.unit} color={w.color} />
+    case 'led':
+      return <LED label={w.label} isOn={isOn} color={w.color} />
+    case 'slider':
+      return (
+        <div className="pointer-events-auto w-full h-full">
+          <Slider label={w.label} value={num} min={w.min} max={w.max} unit={w.unit} onChange={v => onCommand?.(w.datastream, String(v))} />
+        </div>
+      )
+    default:
+      return <div>Unknown</div>
+  }
+}
+
+// ─── Widget Grid Component ───────────────────────────────────────────────────
 function WidgetGrid({
   widgets,
   isEditing,
   telemetry,
   onLayoutChange,
   onDelete,
+  onConfig,
+  onDrop,
+  onCommand,
 }: {
   widgets: WidgetConfig[]
   isEditing: boolean
   telemetry: Record<string, string>
   onLayoutChange: (l: any[]) => void
   onDelete: (id: string) => void
+  onConfig: (id: string) => void
+  onDrop: (_layout: any, item: any, e: any) => void
+  onCommand?: (datastreamId: string, value: string) => void
 }) {
   const layout = widgets.map(w => ({
     i: w.id,
@@ -74,53 +113,52 @@ function WidgetGrid({
       rowHeight={ROW_HEIGHT}
       isDraggable={isEditing}
       isResizable={isEditing}
-      compactType={null}
-      preventCollision={false}
+      isDroppable={isEditing}
       onLayoutChange={onLayoutChange}
-      margin={[12, 12]}
-      containerPadding={[0, 0]}
+      onDrop={onDrop}
+      droppingItem={{ i: "__dropping-elem__", w: 3, h: 2 }}
+      margin={[20, 20]}
+      containerPadding={[20, 20]}
+      useCSSTransforms={true}
+      style={{ minHeight: 'calc(100vh - 180px)' }}
+      className={isEditing ? 'bg-[radial-gradient(var(--foreground)_1px,transparent_1px)] [background-size:24px_24px] z-0' : ''}
     >
       {widgets.map(widget => (
         <div
           key={widget.id}
-          className={`group relative rounded-2xl overflow-hidden transition-all duration-200 ${
-            isEditing ? 'ring-1 ring-purple-500/30 cursor-move hover:ring-purple-400/50' : ''
+          className={`group relative rounded-[2.5rem] overflow-hidden transition-all duration-500 glass border-border/40 hover:border-primary/20 hover:shadow-2xl hover:scale-[1.005] ${
+            isEditing ? 'ring-2 ring-primary/10 cursor-move' : ''
           }`}
-          style={{
-            background: 'rgba(16,16,26,0.85)',
-            backdropFilter: 'blur(8px)',
-            border: '1px solid rgba(255,255,255,0.06)',
-          }}
         >
-          {/* Delete button (edit mode) */}
+          {/* Action buttons (edit mode) */}
           {isEditing && (
-            <button
-              onMouseDown={e => e.stopPropagation()}
-              onClick={e => { e.stopPropagation(); onDelete(widget.id) }}
-              className="absolute top-2 right-2 z-20 p-1 bg-zinc-900/90 hover:bg-red-600 rounded-lg text-zinc-500 hover:text-white transition-all opacity-0 group-hover:opacity-100"
-            >
-              <X size={11} />
-            </button>
+            <div className="absolute top-4 right-4 z-20 flex gap-1.5 opacity-0 group-hover:opacity-100 transition-all scale-95 group-hover:scale-100">
+              <button
+                onMouseDown={e => e.stopPropagation()}
+                onClick={e => { e.stopPropagation(); onConfig(widget.id) }}
+                className="p-2 bg-background border border-border/40 hover:bg-primary hover:text-white rounded-xl transition-all"
+                title="Settings"
+              >
+                <Settings size={14} />
+              </button>
+              <button
+                onMouseDown={e => e.stopPropagation()}
+                onClick={e => { e.stopPropagation(); onDelete(widget.id) }}
+                className="p-2 bg-background border border-border/40 hover:bg-red-500 hover:text-white rounded-xl transition-all"
+                title="Delete"
+              >
+                <Trash2 size={14} />
+              </button>
+            </div>
           )}
 
           {/* Edit mode dashed border */}
           {isEditing && (
-            <div className="absolute inset-0 border border-dashed border-purple-500/20 rounded-2xl pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity z-10" />
+            <div className="absolute inset-0 border border-dashed border-primary/10 rounded-[2.5rem] pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity z-10" />
           )}
 
           <div className="w-full h-full">
-            {widget.type === 'gauge' && (
-              <Gauge label={widget.label} value={parseFloat(telemetry[widget.datastream] || '0')} min={widget.min} max={widget.max} unit={widget.unit} />
-            )}
-            {widget.type === 'switch' && (
-              <Switch label={widget.label} isOn={telemetry[widget.datastream] === 'true' || telemetry[widget.datastream] === '1'} onToggle={v => console.log('toggle', widget.datastream, v)} />
-            )}
-            {widget.type === 'value' && (
-              <ValueDisplay label={widget.label} value={telemetry[widget.datastream] || '—'} />
-            )}
-            {widget.type === 'chart' && (
-              <LineChart label={widget.label} value={telemetry[widget.datastream] || '0'} unit={widget.unit} color={widget.color} />
-            )}
+            {renderWidget(widget, telemetry[widget.datastream] || '0', onCommand)}
           </div>
         </div>
       ))}
@@ -128,303 +166,223 @@ function WidgetGrid({
   )
 }
 
-// ─── Main Dashboard ───────────────────────────────────────────────────────────
+// ─── Main Viewer Component ────────────────────────────────────────────────────
 function DashboardViewer() {
   const { id } = Route.useParams()
+  const { token } = Route.useSearch()
   const [dashboard, setDashboard] = useState<any>(null)
-  const [project, setProject] = useState<any>(null)
-  const [devices, setDevices] = useState<any[]>([])
   const [widgets, setWidgets] = useState<WidgetConfig[]>([])
   const [isEditing, setIsEditing] = useState(false)
-  const [showDesigner, setShowDesigner] = useState(false)
-  const [wsStatus, setWsStatus] = useState<'connecting' | 'live' | 'offline'>('connecting')
-  const [saving, setSaving] = useState(false)
+  const [showPicker, setShowPicker] = useState(false)
+  const [showConfig, setShowConfig] = useState(false)
+  const [configWidgetId, setConfigWidgetId] = useState<string | null>(null)
   const [toast, setToast] = useState<string | null>(null)
-  const [activeTab, setActiveTab] = useState('Dashboard')
-  const [timeRange, setTimeRange] = useState('Current')
-  const [sidebarOpen, setSidebarOpen] = useState(true)
+  
+  const telemetry = useTelemetry(state => state.data)
+  const isPublic = !!token
 
   useEffect(() => {
-    api.dashboards.get(id).then(data => {
+    api.dashboards.get(id, token).then(data => {
       setDashboard(data)
       setWidgets(migrateWidgets(data.config?.widgets))
-      if (data.projectId) {
-        api.projects.devices(data.projectId).then(setDevices).catch(() => {})
-        api.projects.get(data.projectId).then(setProject).catch(() => {})
-      }
     })
-  }, [id])
-
-  const telemetry = useTelemetry(dashboard?.projectId ?? '')
-
-  useEffect(() => {
-    let ws: WebSocket, timer: ReturnType<typeof setTimeout>
-    function connect() {
-      ws = new WebSocket('ws://localhost:4001')
-      ws.onopen = () => setWsStatus('live')
-      ws.onerror = () => setWsStatus('offline')
-      ws.onclose = () => { setWsStatus('offline'); timer = setTimeout(connect, 3000) }
-    }
-    connect()
-    return () => { clearTimeout(timer); ws?.close() }
-  }, [])
+  }, [id, token])
 
   const showToast = (msg: string) => {
-    setToast(msg); setTimeout(() => setToast(null), 3000)
+    setToast(msg)
+    setTimeout(() => setToast(null), 3000)
   }
-
-  // Efficient layout change using Map lookups
-  const onLayoutChange = useCallback((newLayout: any[]) => {
-    const map = new Map(newLayout.map(l => [l.i, l]))
-    setWidgets(prev => prev.map(w => {
-      const l = map.get(w.id)
-      return l ? { ...w, x: l.x, y: l.y, w: l.w, h: l.h } : w
-    }))
-  }, [])
 
   const handleSave = async () => {
-    setSaving(true)
-    try {
-      await api.dashboards.update(id, { config: { widgets } })
-      showToast('Dashboard saved!')
-      setIsEditing(false)
-    } finally { setSaving(false) }
+    showToast('Saving mission configuration...')
+    await api.dashboards.update(id, { config: { widgets } })
+    setIsEditing(false)
+    showToast('Environment updated successfully.')
   }
 
+  const handleLayoutChange = (layout: any[]) => {
+    setWidgets(prev => prev.map(w => {
+      const l = layout.find(item => item.i === w.id)
+      return l ? { ...w, x: l.x, y: l.y, w: l.w, h: l.h } : w
+    }))
+  }
+
+  const handleAddWidget = (type: any) => {
+    const newWidget = makeWidget(type.type, widgets.length)
+    setWidgets(prev => [...prev, newWidget])
+    setShowPicker(false)
+  }
+
+  const handleDeleteWidget = (id: string) => {
+    setWidgets(prev => prev.filter(w => w.id !== id))
+  }
+
+  const handleConfigWidget = (id: string, updates: Partial<WidgetConfig>) => {
+    setWidgets(prev => prev.map(w => w.id === id ? { ...w, ...updates } : w))
+  }
+
+  const configWidget = widgets.find(w => w.id === configWidgetId)
+
   if (!dashboard) return (
-    <div className="h-screen flex items-center justify-center gap-3 text-zinc-500">
-      <div className="w-5 h-5 border-2 border-purple-500 border-t-transparent rounded-full animate-spin" />
-      <span className="text-sm">Loading dashboard…</span>
+    <div className="h-screen flex items-center justify-center bg-background">
+       <div className="w-10 h-10 border-4 border-primary border-t-transparent rounded-full animate-spin" />
     </div>
   )
 
   return (
-    <div className="h-screen flex flex-col bg-[#09090f] text-zinc-100 overflow-hidden">
-      {/* Toast */}
+    <div className="h-screen flex flex-col bg-background text-foreground overflow-hidden selection:bg-primary/20">
+      {/* Toast Notification */}
       {toast && (
-        <div className="fixed top-4 left-1/2 -translate-x-1/2 z-[200] flex items-center gap-2.5 px-5 py-2.5 bg-zinc-900 border border-white/10 rounded-2xl shadow-2xl text-sm">
-          <span className="text-green-400">✓</span> {toast}
-          <button onClick={() => setToast(null)} className="text-zinc-600 hover:text-white ml-1"><X size={13} /></button>
+        <div className="fixed top-8 left-1/2 -translate-x-1/2 z-[200] px-6 py-3 glass rounded-2xl border border-primary/20 shadow-2xl text-xs font-semibold tracking-wide animate-fade-up">
+          <div className="flex items-center gap-3">
+             <div className="status-pulse status-pulse-online" />
+             {toast}
+          </div>
         </div>
       )}
 
-      {/* ── Top Bar ─────────────────────────────────────────────────── */}
-      <header className="flex-shrink-0 h-[52px] border-b border-white/5 bg-zinc-950/80 backdrop-blur-xl flex items-center px-4 gap-3 z-50">
-        <Link to="/projects" className="p-1.5 hover:bg-zinc-800 rounded-lg transition-colors text-zinc-500 hover:text-white">
-          <ChevronLeft size={18} />
-        </Link>
-        <div className="w-px h-5 bg-white/8" />
-        <div className="flex items-center gap-2">
-          <div className="w-7 h-7 rounded-lg bg-purple-600 flex items-center justify-center shadow-[0_0_10px_rgba(147,51,234,0.4)]">
-            <Activity size={13} />
-          </div>
-          <span className="font-bold text-sm">Jagantara</span>
-        </div>
-        <span className="text-zinc-700">/</span>
-        <span className="text-sm text-zinc-500">{project?.name}</span>
-        <span className="text-zinc-700">/</span>
-        <span className="text-sm font-semibold">{dashboard.name}</span>
+      {/* ── Top Navigation Bar ────────────────────────────────────────────── */}
+      <header className="flex-shrink-0 h-[72px] border-b border-border/40 glass flex items-center px-8 gap-6 z-50 shadow-sm relative">
+        {!isPublic && (
+          <>
+            <Link to="/projects/$id" params={{ id: dashboard.projectId }} className="p-2 hover:bg-muted/50 rounded-xl transition-all text-muted-foreground mr-2">
+              <ChevronLeft size={18} />
+            </Link>
+            <div className="flex items-center gap-3">
+               <div className="w-8 h-8 rounded-lg bg-primary/10 flex items-center justify-center text-primary shadow-sm">
+                  <Activity size={16} />
+               </div>
+               <div>
+                  <h1 className="text-sm font-semibold tracking-tight leading-none mb-1">{dashboard.name}</h1>
+                  <p className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider leading-none">Web Dashboard</p>
+               </div>
+            </div>
+          </>
+        )}
+        
+        {isPublic && (
+           <div className="flex items-center gap-3">
+              <div className="w-8 h-8 rounded-xl bg-primary flex items-center justify-center text-white">
+                 <Activity size={18} />
+              </div>
+              <h1 className="text-sm font-bold tracking-tight">{dashboard.name}</h1>
+           </div>
+        )}
 
         <div className="flex-1" />
 
-        {/* WS status */}
-        <div className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs border ${
-          wsStatus === 'live' ? 'text-green-400 border-green-500/20 bg-green-500/8' :
-          wsStatus === 'connecting' ? 'text-yellow-300 border-yellow-500/20 bg-yellow-500/8' :
-          'text-zinc-500 border-zinc-700 bg-zinc-800/50'
-        }`}>
-          {wsStatus === 'live' ? <Wifi size={11} /> : <WifiOff size={11} />}
-          <span className="font-medium">{wsStatus === 'live' ? 'Live' : wsStatus === 'connecting' ? 'Connecting…' : 'Offline'}</span>
+        <div className="flex items-center gap-2">
+          {!isPublic && (
+            <>
+              <div className="flex bg-muted/30 p-1.5 rounded-2xl border border-border/40 mr-4">
+                 {isEditing && (
+                    <button onClick={() => setShowPicker(!showPicker)} className="px-4 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-2 hover:bg-primary/10 text-primary hover:shadow-sm mr-2">
+                       <Plus size={14} /> Add Widget
+                    </button>
+                 )}
+                 <button onClick={() => {
+                   if (isEditing) handleSave()
+                   else setIsEditing(true)
+                 }} className={`px-4 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-2 ${isEditing ? 'bg-primary text-white shadow-md' : 'text-muted-foreground hover:text-foreground'}`}>
+                   {isEditing ? <Save size={14} /> : <Edit2 size={14} />}
+                   {isEditing ? 'Save Layout' : 'Edit Layout'}
+                 </button>
+              </div>
+              <button onClick={() => setShowConfig(true)} className="p-2.5 hover:bg-muted/50 rounded-xl transition-all border border-border/40 text-muted-foreground hover:text-foreground">
+                <Settings size={18} />
+              </button>
+            </>
+          )}
+          <div className="px-3 py-1.5 bg-blue-500/10 border border-blue-500/20 rounded-xl flex items-center gap-2 ml-2">
+             <div className="status-pulse status-pulse-online" />
+             <span className="text-[10px] font-bold text-blue-500 uppercase tracking-widest">Environment Live</span>
+          </div>
         </div>
-
-        {/* Edit toggle */}
-        <button
-          onClick={() => setIsEditing(v => !v)}
-          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
-            isEditing
-              ? 'bg-purple-600 text-white shadow-[0_0_12px_rgba(147,51,234,0.4)]'
-              : 'bg-zinc-800 text-zinc-300 hover:bg-zinc-700'
-          }`}
-        >
-          <Edit2 size={12} />
-          {isEditing ? 'Editing…' : 'Edit Layout'}
-        </button>
-
-        {isEditing && (
-          <>
-            <button
-              onClick={() => setShowDesigner(true)}
-              className="px-3 py-1.5 bg-zinc-800 hover:bg-zinc-700 rounded-lg text-xs font-bold text-zinc-300 transition-all"
-            >
-              + Widgets
-            </button>
-            <button
-              onClick={handleSave}
-              disabled={saving}
-              className="flex items-center gap-1.5 px-4 py-1.5 bg-green-600 hover:bg-green-500 rounded-lg text-xs font-bold transition-all disabled:opacity-50"
-            >
-              {saving
-                ? <span className="w-3 h-3 border border-white/30 border-t-white rounded-full animate-spin" />
-                : <Save size={12} />
-              }
-              Save
-            </button>
-          </>
-        )}
-
-        <button className="p-1.5 hover:bg-zinc-800 rounded-lg text-zinc-500 hover:text-white transition-colors">
-          <Settings size={15} />
-        </button>
       </header>
 
-      <div className="flex flex-1 overflow-hidden">
-        {/* ── Left Sidebar ──────────────────────────────────────────── */}
-        <aside className={`flex-shrink-0 border-r border-white/5 bg-zinc-950/50 flex flex-col transition-all duration-200 ${sidebarOpen ? 'w-52' : 'w-[52px]'}`}>
-          <button
-            onClick={() => setSidebarOpen(!sidebarOpen)}
-            className="flex items-center justify-center h-10 border-b border-white/5 text-zinc-600 hover:text-white hover:bg-zinc-800/50 transition-all"
-          >
-            <LayoutGrid size={14} />
-          </button>
-          <nav className="flex-1 overflow-y-auto custom-scrollbar p-1.5">
-            {sidebarOpen ? (
-              <div className="space-y-4 pt-1">
-                <div>
-                  <p className="text-[9px] uppercase tracking-widest font-bold text-zinc-700 px-2 mb-1">Devices</p>
-                  {devices.length === 0 && <p className="text-[10px] text-zinc-700 px-2 py-1">No devices</p>}
-                  {devices.map(d => (
-                    <div key={d.id} className="flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-zinc-800/40 cursor-pointer group">
-                      <div className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${d.status === 'online' ? 'bg-green-500' : 'bg-zinc-600'}`} />
-                      <span className="text-xs text-zinc-400 group-hover:text-white transition-colors truncate">{d.name}</span>
-                    </div>
-                  ))}
-                </div>
-                <div>
-                  <p className="text-[9px] uppercase tracking-widest font-bold text-zinc-700 px-2 mb-1">Current</p>
-                  <div className="flex items-center gap-2 px-2 py-1.5 rounded-lg bg-purple-500/10 border border-purple-500/20">
-                    <LayoutGrid size={12} className="text-purple-400 flex-shrink-0" />
-                    <span className="text-xs text-purple-300 truncate font-medium">{dashboard.name}</span>
-                  </div>
-                </div>
-                <div>
-                  <p className="text-[9px] uppercase tracking-widest font-bold text-zinc-700 px-2 mb-1">Navigate</p>
-                  <Link to="/projects" className="flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-zinc-800/40 text-zinc-500 hover:text-white transition-colors text-xs">
-                    <Server size={12} /> All Projects
-                  </Link>
-                  <div className="flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-zinc-800/40 text-zinc-500 hover:text-white transition-colors cursor-pointer text-xs">
-                    <Smartphone size={12} /> Mobile App
-                  </div>
-                  <div className="flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-zinc-800/40 text-zinc-500 hover:text-white transition-colors cursor-pointer text-xs">
-                    <Zap size={12} /> Flow Engine
-                  </div>
-                </div>
-              </div>
-            ) : (
-              <div className="flex flex-col items-center gap-1 pt-1">
-                <button title="Devices" className="p-2 hover:bg-zinc-800 rounded-xl text-zinc-600 hover:text-white"><Server size={16} /></button>
-                <button title="Dashboard" className="p-2 bg-purple-500/10 rounded-xl text-purple-400"><LayoutGrid size={16} /></button>
-                <button title="Mobile" className="p-2 hover:bg-zinc-800 rounded-xl text-zinc-600 hover:text-white"><Smartphone size={16} /></button>
-                <button title="Flows" className="p-2 hover:bg-zinc-800 rounded-xl text-zinc-600 hover:text-white"><Zap size={16} /></button>
-              </div>
-            )}
-          </nav>
-        </aside>
+      {/* ── Main Layout Workspace ─────────────────────────────────────────── */}
+      <div className="flex-1 flex overflow-hidden">
+        {/* Content Canvas */}
+        <main className="flex-1 overflow-y-auto custom-scrollbar bg-[radial-gradient(circle_at_center,var(--foreground)_1px,transparent_1px)] [background-size:64px_64px] [background-opacity:0.01]">
 
-        {/* ── Main content ──────────────────────────────────────────── */}
-        <div className="flex-1 flex flex-col overflow-hidden">
-          {/* Tab bar */}
-          <div className="flex-shrink-0 border-b border-white/5 bg-zinc-950/30">
-            <div className="flex items-center px-5">
-              {TABS.map(tab => (
-                <button
-                  key={tab}
-                  onClick={() => setActiveTab(tab)}
-                  className={`px-4 py-3 text-xs font-medium transition-all relative ${activeTab === tab ? 'text-white' : 'text-zinc-500 hover:text-zinc-300'}`}
-                >
-                  {tab}
-                  {activeTab === tab && <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-purple-500 shadow-[0_0_8px_#a855f7]" />}
-                </button>
-              ))}
-            </div>
-            {activeTab === 'Dashboard' && (
-              <div className="flex items-center gap-1.5 px-5 pb-2.5">
-                {TIME_RANGES.map(r => (
-                  <button
-                    key={r}
-                    onClick={() => setTimeRange(r)}
-                    className={`px-3 py-1 rounded-lg text-xs font-medium transition-all ${
-                      timeRange === r
-                        ? 'bg-purple-600 text-white shadow-[0_0_10px_rgba(147,51,234,0.4)]'
-                        : 'bg-zinc-800/60 text-zinc-400 hover:bg-zinc-700/60 hover:text-white'
-                    }`}
-                  >
-                    {r}
-                  </button>
-                ))}
-              </div>
-            )}
+          {/* Grid Canvas */}
+          <div className="p-4">
+             <WidgetGrid
+               widgets={widgets}
+               isEditing={isEditing}
+               telemetry={telemetry}
+               onLayoutChange={handleLayoutChange}
+               onDelete={handleDeleteWidget}
+               onConfig={(id) => setConfigWidgetId(id)}
+               onDrop={(_l, item) => handleAddWidget({ id: 'value', label: 'New Sensor View' })}
+               onCommand={(ds, val) => api.telemetry.send({ deviceId: 'system', datastreamId: ds, value: val })}
+             />
           </div>
-
-          {/* Widget canvas */}
-          <div className="flex-1 overflow-y-auto custom-scrollbar p-4">
-            {activeTab === 'Dashboard' && (
-              widgets.length === 0 ? (
-                <div className="min-h-[400px] h-full flex flex-col items-center justify-center gap-4 border-2 border-dashed border-white/5 rounded-3xl">
-                  <LayoutGrid size={48} className="text-zinc-700" />
-                  <p className="text-zinc-500 font-medium text-sm">No widgets yet</p>
-                  <button
-                    onClick={() => { setIsEditing(true); setShowDesigner(true) }}
-                    className="px-5 py-2 bg-zinc-800 hover:bg-zinc-700 rounded-xl text-sm text-zinc-300 font-semibold transition-all"
-                  >
-                    Open Designer →
-                  </button>
-                </div>
-              ) : (
-                <WidgetGrid
-                  widgets={widgets}
-                  isEditing={isEditing}
-                  telemetry={telemetry}
-                  onLayoutChange={onLayoutChange}
-                  onDelete={wid => setWidgets(p => p.filter(w => w.id !== wid))}
-                />
-              )
-            )}
-            {activeTab === 'Timeline' && (
-              <div className="flex items-center justify-center h-64 text-zinc-600 text-sm">Timeline — Coming Soon</div>
-            )}
-            {activeTab === 'Device Info' && (
-              <div className="max-w-lg space-y-3">
-                {devices.map(d => (
-                  <div key={d.id} className="p-4 bg-zinc-900/40 rounded-xl border border-white/5">
-                    <p className="font-semibold text-sm">{d.name}</p>
-                    <p className="text-xs text-zinc-500 mt-1">Type: {d.type}</p>
-                    <p className="text-xs mt-0.5">Status: <span className={d.status === 'online' ? 'text-green-400' : 'text-zinc-500'}>{d.status}</span></p>
-                    <div className="flex flex-wrap gap-1.5 mt-2">
-                      {d.datastreams?.map((ds: any) => (
-                        <span key={ds.id} className="px-2 py-0.5 bg-zinc-800 rounded text-[10px] text-zinc-400 font-mono">
-                          {ds.key} ({ds.type})
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-            {activeTab === 'Actions Log' && (
-              <div className="flex items-center justify-center h-64 text-zinc-600 text-sm">Actions Log — Coming Soon</div>
-            )}
-          </div>
-        </div>
+        </main>
       </div>
 
-      {/* Widget Designer slide-in */}
-      {showDesigner && (
-        <WidgetDesigner
-          dashboardId={id}
-          widgets={widgets}
-          devices={devices}
-          onSave={newWidgets => { setWidgets(newWidgets); showToast('Widgets updated!'); setShowDesigner(false) }}
-          onClose={() => setShowDesigner(false)}
+      {/* ── Modals & Overlays ─────────────────────────────────────────────── */}
+      {showPicker && (
+         <div className="fixed inset-0 z-[100] flex items-center justify-center p-6 bg-background/80 backdrop-blur-xl animate-in fade-in duration-300">
+           <div className="w-full max-w-2xl glass rounded-[3rem] p-12 border-primary/10 shadow-3xl">
+              <div className="flex justify-between items-center mb-10">
+                 <div>
+                    <h2 className="text-3xl font-bold tracking-tighter">Sensor Node Picker</h2>
+                    <p className="text-sm font-medium text-muted-foreground mt-1">Select a visualization cluster to deploy into your environment.</p>
+                 </div>
+                 <button onClick={() => setShowPicker(false)} className="p-3 bg-muted/50 hover:bg-muted text-foreground rounded-2xl transition-all">
+                    <X size={20} />
+                 </button>
+              </div>
+              <div className="grid grid-cols-2 md:grid-cols-3 gap-6">
+                 {WIDGET_TYPES.map(type => (
+                   <button
+                     key={type.type}
+                     onClick={() => handleAddWidget(type)}
+                     className="flex flex-col items-center p-8 glass hover:bg-card border border-border/40 rounded-[2rem] hover:border-primary/30 transition-all group shadow-sm hover:shadow-xl hover:scale-105"
+                   >
+                     <div className="w-16 h-16 rounded-3xl bg-primary/5 flex items-center justify-center text-primary/60 group-hover:text-primary transition-all mb-4 group-hover:bg-primary/10 shadow-inner">
+                        {type.type === 'value' && <MonitorPlay size={28} strokeWidth={1.5} />}
+                        {type.type === 'gauge' && <Orbit size={28} strokeWidth={1.5} />}
+                        {type.type === 'chart' && <ActivitySquare size={28} strokeWidth={1.5} />}
+                        {type.type === 'switch' && <ToggleLeft size={28} strokeWidth={1.5} />}
+                        {type.type === 'led' && <div className="w-5 h-5 rounded-full bg-primary ring-4 ring-primary/20 blur-[1px]" />}
+                        {type.type === 'slider' && <ArrowUpRight size={28} strokeWidth={1.5} className="rotate-45" />}
+                     </div>
+                     <span className="text-[11px] font-bold uppercase tracking-widest text-foreground">{type.label}</span>
+                     <span className="text-[10px] text-muted-foreground mt-1 text-center font-medium leading-tight opacity-70 group-hover:opacity-100">{type.desc}</span>
+                   </button>
+                 ))}
+              </div>
+           </div>
+         </div>
+      )}
+
+      {configWidget && (
+        <WidgetConfigModal
+          widget={configWidget}
+          onClose={() => setConfigWidgetId(null)}
+          onSave={(updates) => {
+            handleConfigWidget(configWidget.id, updates)
+            setConfigWidgetId(null)
+          }}
+        />
+      )}
+
+      {showConfig && (
+        <ConfigModal
+          title="Dashboard Authority"
+          name={dashboard.name}
+          isPublic={dashboard.isPublic}
+          publicToken={dashboard.publicToken}
+          showSharing={true}
+          shareId={dashboard.id}
+          onClose={() => setShowConfig(false)}
+          onSave={async (newName, isPub) => {
+            await api.dashboards.update(id, { name: newName, isPublic: isPub })
+            setDashboard({ ...dashboard, name: newName, isPublic: isPub })
+            setShowConfig(false)
+          }}
         />
       )}
     </div>

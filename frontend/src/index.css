@@ -1,171 +1,174 @@
-@import url("https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap");
 @import "tailwindcss";
 
 @theme {
-  --color-background: oklch(0.08 0.02 260);
-  --color-foreground: oklch(0.97 0.002 247);
-
-  --color-card: oklch(0.11 0.025 260);
-  --color-card-foreground: oklch(0.97 0.002 247);
-
-  --color-popover: oklch(0.1 0.025 260);
-  --color-popover-foreground: oklch(0.97 0.002 247);
-
-  --color-primary: oklch(0.6 0.24 280);
-  --color-primary-foreground: oklch(0.2 0.042 265);
-
-  --color-secondary: oklch(0.22 0.03 260);
-  --color-secondary-foreground: oklch(0.97 0.002 247);
-
-  --color-muted: oklch(0.22 0.03 260);
-  --color-muted-foreground: oklch(0.65 0.04 256);
-
-  --color-accent: oklch(0.22 0.03 260);
-  --color-accent-foreground: oklch(0.97 0.002 247);
-
-  --color-destructive: oklch(0.4 0.141 25);
-  --color-destructive-foreground: oklch(0.97 0.002 247);
-
-  --color-border: oklch(0.22 0.03 260);
-  --color-input: oklch(0.22 0.03 260);
-  --color-ring: oklch(0.55 0.245 280);
-
-  --radius-xl: 1rem;
-  --radius-lg: 0.75rem;
-  --radius-md: 0.5rem;
-  --radius-sm: 0.25rem;
-
   --font-sans: "Inter", system-ui, -apple-system, sans-serif;
+  --color-primary: #6366f1;
+  --color-primary-foreground: #ffffff;
+  --color-accent-blue: #3b82f6;
+  --color-accent-emerald: #10b981;
+  --color-accent-amber: #f59e0b;
+  --color-accent-rose: #f43f5e;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
 }
 
+/* ── Light theme ─────────────────────────────────── */
 @layer base {
+  :root {
+    --background: #ffffff;
+    --foreground: #0f172a;
+    --card: #ffffff;
+    --card-foreground: #0f172a;
+    --popover: #ffffff;
+    --popover-foreground: #0f172a;
+    --muted: #f1f5f9;
+    --muted-foreground: #64748b;
+    --accent: #f1f5f9;
+    --accent-foreground: #0f172a;
+    --border: #e2e8f0;
+    --input: #e2e8f0;
+    --ring: #6366f1;
+    --widget-bg: #ffffff;
+    --widget-border: #e2e8f0;
+    color-scheme: light;
+  }
+
+  .dark {
+    --background: #09090b;
+    --foreground: #fafafa;
+    --card: #111113;
+    --card-foreground: #fafafa;
+    --popover: #111113;
+    --popover-foreground: #fafafa;
+    --muted: #1a1a1f;
+    --muted-foreground: #71717a;
+    --accent: #1a1a1f;
+    --accent-foreground: #fafafa;
+    --border: #27272a;
+    --input: #27272a;
+    --ring: #6366f1;
+    --widget-bg: #111113;
+    --widget-border: #1e1e22;
+    color-scheme: dark;
+  }
+
   * {
-    @apply border-border;
+    border-color: var(--border);
     box-sizing: border-box;
   }
+
   body {
-    @apply bg-background text-foreground;
-    font-family:
-      "Inter",
-      system-ui,
-      -apple-system,
-      sans-serif;
-    font-feature-settings:
-      "rlig" 1,
-      "calt" 1;
+    background: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans);
+    min-height: 100vh;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
 }
 
-/* ─────────────────────────────────────────────
-   Grid system
-   ───────────────────────────────────────────── */
-.jagantara-grid {
-  display: grid;
-  grid-template-columns: repeat(12, 1fr);
-  gap: 1.5rem;
+/* ── Utilities ────────────────────────────────────── */
+@utility glass {
+  background: color-mix(in srgb, var(--card) 80%, transparent);
+  backdrop-filter: blur(16px) saturate(1.5);
+  -webkit-backdrop-filter: blur(16px) saturate(1.5);
+  border: 1px solid var(--border);
 }
 
-/* ─────────────────────────────────────────────
-   Mobile dashboard utilities
-   ───────────────────────────────────────────── */
-.jagantara-mobile-stack {
-  @apply flex flex-col gap-4;
+@utility card-elevated {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 1rem;
+  transition: all 0.2s ease;
 }
 
-.jagantara-mobile-card {
-  @apply w-full rounded-2xl bg-zinc-900/60 border border-white/5
-         backdrop-blur-sm overflow-hidden;
+@utility card-interactive {
+  @apply card-elevated;
+  &:hover {
+    border-color: var(--ring);
+    box-shadow: 0 0 0 1px var(--ring), 0 8px 25px -5px rgba(0,0,0,0.08);
+    transform: translateY(-1px);
+  }
 }
 
-/* ─────────────────────────────────────────────
-   Glass card
-   ───────────────────────────────────────────── */
-.glass-card {
-  @apply bg-card/80 backdrop-blur-md border border-white/10 shadow-xl;
+@utility btn-primary {
+  @apply inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-medium 
+         bg-primary text-white rounded-lg transition-all;
+  &:hover {
+    filter: brightness(1.1);
+    box-shadow: 0 4px 15px -3px rgba(99,102,241,0.4);
+  }
+  &:active { transform: scale(0.97); }
 }
 
-/* ─────────────────────────────────────────────
-   Animated status pulse
-   ───────────────────────────────────────────── */
-.status-pulse {
-  @apply relative inline-flex h-2.5 w-2.5 rounded-full flex-shrink-0;
-}
-.status-pulse::after {
-  content: "";
-  @apply absolute inline-flex h-full w-full animate-ping rounded-full opacity-60;
-}
-.status-pulse-online {
-  @apply bg-green-500 shadow-[0_0_8px_rgba(34,197,94,0.5)];
-}
-.status-pulse-online::after {
-  @apply bg-green-400;
-}
-.status-pulse-offline {
-  @apply bg-zinc-600;
-}
-.status-pulse-error {
-  @apply bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.5)];
-}
-.status-pulse-error::after {
-  @apply bg-red-400;
+@utility btn-ghost {
+  @apply inline-flex items-center justify-center gap-2 px-4 py-2 text-sm font-medium text-muted-foreground
+         rounded-lg transition-all hover:bg-muted hover:text-foreground;
 }
 
-/* ─────────────────────────────────────────────
-   Custom scrollbar
-   ───────────────────────────────────────────── */
-.custom-scrollbar::-webkit-scrollbar {
-  width: 4px;
-  height: 4px;
-}
-.custom-scrollbar::-webkit-scrollbar-track {
-  background: transparent;
-}
-.custom-scrollbar::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.08);
-  border-radius: 9999px;
-}
-.custom-scrollbar::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.15);
+@utility btn-outline {
+  @apply inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-medium
+         rounded-lg border border-border text-foreground transition-all hover:bg-muted;
 }
 
-/* ─────────────────────────────────────────────
-   react-grid-layout dark theme overrides
-   ───────────────────────────────────────────── */
+@utility input-field {
+  @apply w-full px-4 py-3 text-sm bg-muted/50 border border-border rounded-lg 
+         outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 
+         transition-all placeholder:text-muted-foreground/50;
+}
 
-/* Drag placeholder */
+@utility status-dot-live {
+  @apply relative inline-flex h-2 w-2 rounded-full bg-emerald-500;
+  &::after {
+    content: "";
+    @apply absolute inset-0 rounded-full bg-emerald-500 animate-ping opacity-40;
+  }
+}
+
+/* ── Widget styling ────────────────────────────────── */
+.widget-card {
+  background: var(--widget-bg);
+  border: 1px solid var(--widget-border);
+  border-radius: 1rem;
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+.widget-card:hover {
+  box-shadow: 0 4px 20px -2px rgba(0,0,0,0.08);
+}
+
+/* ── Scrollbar ────────────────────────────────────── */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--muted-foreground); border-radius: 99px; opacity: 0.3; }
+::-webkit-scrollbar-thumb:hover { opacity: 0.6; }
+
+/* ── React Grid Layout ────────────────────────────── */
 .react-grid-placeholder {
-  background: rgba(168, 85, 247, 0.15) !important;
-  border: 2px dashed rgba(168, 85, 247, 0.4) !important;
+  background: var(--ring) !important;
+  opacity: 0.08 !important;
   border-radius: 1rem !important;
-  opacity: 1 !important;
-  transition: all 0.1s ease;
-}
-
-/* Resize handle — bottom-right corner icon */
-.react-resizable-handle {
-  background-image: none !important;
-  width: 16px !important;
-  height: 16px !important;
-  z-index: 10;
+  border: 2px dashed var(--ring) !important;
 }
 .react-resizable-handle::after {
-  content: '';
-  position: absolute;
-  right: 4px;
-  bottom: 4px;
-  width: 8px;
-  height: 8px;
-  border-right: 2px solid rgba(168, 85, 247, 0.6);
-  border-bottom: 2px solid rgba(168, 85, 247, 0.6);
-  border-radius: 1px;
-}
-.react-resizable-handle:hover::after {
-  border-color: rgba(168, 85, 247, 1);
+  border-right-color: var(--ring) !important;
+  border-bottom-color: var(--ring) !important;
 }
 
-/* Widget card base */
-.react-grid-item > .widget-cell {
-  height: 100%;
+/* ── Smooth page transitions ────────────────────── */
+@keyframes fadeUp {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
 }
+.animate-fade-up { animation: fadeUp 0.4s ease-out; }

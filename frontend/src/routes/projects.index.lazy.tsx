@@ -1,7 +1,7 @@
 import { createLazyFileRoute, Link } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 import { api } from '../services/api'
-import { Plus, Folder, Layout, Smartphone, Activity } from 'lucide-react'
+import { Plus, Folder, LayoutDashboard, Smartphone, ArrowRight } from 'lucide-react'
 import { TopNav } from '../components/TopNav'
 
 export const Route = createLazyFileRoute('/projects/')({
@@ -18,13 +18,11 @@ function Projects() {
     setProjects(data)
   }
 
-  useEffect(() => {
-    fetchProjects()
-  }, [])
+  useEffect(() => { fetchProjects() }, [])
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!name) return
+    if (!name.trim()) return
     await api.projects.create({ name })
     setName('')
     setShowCreate(false)
@@ -32,111 +30,89 @@ function Projects() {
   }
 
   return (
-    <div>
+    <div className="min-h-screen bg-background">
       <TopNav />
-      <div className="max-w-7xl mx-auto p-8">
-      <div className="flex justify-between items-center mb-12">
-        <div>
-          <h1 className="text-4xl font-bold tracking-tight mb-2">Projects</h1>
-          <p className="text-zinc-500">Manage your IoT environments and dashboards.</p>
+      <main className="max-w-5xl mx-auto px-6 py-10 animate-fade-up">
+        {/* Header */}
+        <div className="flex justify-between items-start mb-10">
+          <div>
+            <h1 className="text-2xl font-semibold tracking-tight mb-1">Projects</h1>
+            <p className="text-sm text-muted-foreground">Manage your IoT environments and connected devices.</p>
+          </div>
+          <button onClick={() => setShowCreate(true)} className="btn-primary">
+            <Plus size={16} />
+            New Project
+          </button>
         </div>
-        <button 
-          onClick={() => setShowCreate(true)}
-          className="flex items-center gap-2 px-4 py-2 bg-purple-600 hover:bg-purple-500 rounded-full text-white font-medium transition-all shadow-[0_0_20px_rgba(147,51,234,0.3)]"
-        >
-          <Plus size={20} />
-          <span>New Project</span>
-        </button>
-      </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-        {projects.map((project) => (
-          <Link 
-            key={project.id}
-            to="/projects/$id"
-            params={{ id: project.id }}
-            className="group block p-6 rounded-2xl bg-zinc-900/40 border border-white/5 hover:border-purple-500/30 transition-all duration-300 backdrop-blur-sm relative overflow-hidden"
-          >
-            <div className="absolute top-0 right-0 p-4 opacity-10 group-hover:opacity-20 transition-opacity">
-              <Folder size={80} />
-            </div>
-            
-            <h3 className="text-xl font-semibold mb-2 flex items-center gap-2">
-              <Folder size={18} className="text-purple-500" />
-              {project.name}
-            </h3>
-            <p className="text-zinc-500 text-sm mb-6 line-clamp-2 min-h-10">
-              {project.description || 'No description provided.'}
-            </p>
-            
-            <div className="flex gap-4 pt-4 border-t border-white/5">
-              <div className="flex items-center gap-1.5 text-xs text-zinc-500">
-                <Layout size={14} />
-                <span>2 Dashboards</span>
+        {/* Grid */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          {projects.map(project => (
+            <Link 
+              key={project.id}
+              to="/projects/$id"
+              params={{ id: project.id }}
+              className="card-interactive p-5 flex flex-col gap-4 no-underline text-foreground"
+            >
+              <div className="flex justify-between items-start">
+                <div className="w-10 h-10 rounded-lg bg-primary/10 flex items-center justify-center text-primary">
+                  <Folder size={20} />
+                </div>
+                <div className="status-dot-live" />
               </div>
-              <div className="flex items-center gap-1.5 text-xs text-zinc-500">
-                <Smartphone size={14} />
-                <span>1 App</span>
+              
+              <div>
+                <h3 className="font-medium text-sm mb-0.5">{project.name}</h3>
+                <p className="text-xs text-muted-foreground line-clamp-2">
+                  {project.description || 'IoT environment with real-time telemetry monitoring.'}
+                </p>
               </div>
-              <div className="flex items-center gap-1.5 text-xs text-green-500/80">
-                <Activity size={14} className="status-pulse-online" />
-                <span>3 Online</span>
+              
+              <div className="flex items-center justify-between pt-3 border-t border-border mt-auto">
+                <div className="flex gap-3 text-xs text-muted-foreground">
+                  <span className="flex items-center gap-1"><LayoutDashboard size={12} /> Dashboards</span>
+                  <span className="flex items-center gap-1"><Smartphone size={12} /> Mobile</span>
+                </div>
+                <ArrowRight size={14} className="text-muted-foreground" />
               </div>
-            </div>
-          </Link>
-        ))}
-        
-        {projects.length === 0 && !showCreate && (
-          <div className="col-span-full py-20 text-center border-2 border-dashed border-white/5 rounded-3xl">
-            <Folder size={48} className="mx-auto mb-4 text-zinc-700" />
-            <h3 className="text-xl font-medium text-zinc-400">No projects yet</h3>
-            <p className="text-zinc-600 mb-8">Start by creating your first IoT project.</p>
+            </Link>
+          ))}
+          
+          {projects.length === 0 && !showCreate && (
             <button 
               onClick={() => setShowCreate(true)}
-              className="text-purple-400 hover:text-purple-300 font-medium"
+              className="col-span-full py-20 flex flex-col items-center gap-3 text-center rounded-xl border-2 border-dashed border-border hover:border-primary/30 hover:bg-muted/30 transition-all"
             >
-              Create Project &rarr;
+              <Folder size={40} className="text-muted-foreground/40" />
+              <p className="text-sm font-medium text-muted-foreground">Create your first project</p>
+              <p className="text-xs text-muted-foreground/60">Connect devices and visualize telemetry data.</p>
             </button>
-          </div>
-        )}
-      </div>
+          )}
+        </div>
 
-      {showCreate && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-md">
-          <div className="w-full max-w-md bg-zinc-900 rounded-3xl p-8 border border-white/10 shadow-2xl">
-            <h2 className="text-2xl font-bold mb-6">Create New Project</h2>
-            <form onSubmit={handleCreate}>
-              <div className="mb-6">
-                <label className="block text-sm font-medium text-zinc-400 mb-2">Project Name</label>
+        {/* Create Modal */}
+        {showCreate && (
+          <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-background/60 backdrop-blur-sm" onClick={() => setShowCreate(false)}>
+            <div className="w-full max-w-md card-elevated p-6 shadow-xl" onClick={e => e.stopPropagation()}>
+              <h2 className="text-lg font-semibold mb-1">New Project</h2>
+              <p className="text-sm text-muted-foreground mb-6">Give your project a name to get started.</p>
+              <form onSubmit={handleCreate} className="space-y-4">
                 <input 
                   autoFocus
-                  type="text" 
                   value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  className="w-full px-4 py-3 bg-zinc-800 border border-white/5 rounded-xl text-white outline-none focus:border-purple-500 transition-colors"
-                  placeholder="e.g. Smart Home Office"
+                  onChange={e => setName(e.target.value)}
+                  className="input-field"
+                  placeholder="e.g. Smart Home, Factory Floor"
                 />
-              </div>
-              <div className="flex gap-3 mt-8">
-                <button 
-                  type="button"
-                  onClick={() => setShowCreate(false)}
-                  className="flex-1 px-4 py-3 bg-zinc-800 hover:bg-zinc-750 text-white rounded-xl transition-colors"
-                >
-                  Cancel
-                </button>
-                <button 
-                  type="submit"
-                  className="flex-2 px-4 py-3 bg-purple-600 hover:bg-purple-500 text-white rounded-xl font-bold transition-all shadow-lg"
-                >
-                  Create Project
-                </button>
-              </div>
-            </form>
+                <div className="flex gap-3 justify-end">
+                  <button type="button" onClick={() => setShowCreate(false)} className="btn-ghost">Cancel</button>
+                  <button type="submit" className="btn-primary">Create</button>
+                </div>
+              </form>
+            </div>
           </div>
-        </div>
-      )}
-    </div>
+        )}
+      </main>
     </div>
   )
 }

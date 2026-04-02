@@ -2,16 +2,21 @@ interface ValueDisplayProps {
   label: string;
   value: string | number;
   icon?: React.ReactNode;
+  unit?: string;
+  color?: string;
 }
 
-export function ValueDisplay({ label, value, icon }: ValueDisplayProps) {
+export function ValueDisplay({ label, value, icon, unit }: ValueDisplayProps) {
   return (
-    <div className="p-4 bg-zinc-900 border border-white/5 rounded-2xl flex flex-col w-full h-full justify-between items-start">
-      <div className="flex justify-between items-center w-full mb-4">
-        <span className="text-[10px] uppercase tracking-widest text-zinc-500 font-bold">{label}</span>
-        {icon && <div className="text-purple-500/50">{icon}</div>}
+    <div className="p-5 flex flex-col w-full h-full justify-between select-none">
+      <div className="flex justify-between items-start">
+        <span className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">{label}</span>
+        {icon && <div className="text-muted-foreground/40">{icon}</div>}
       </div>
-      <div className="text-3xl font-bold font-mono text-zinc-100">{value}</div>
+      <div className="flex items-baseline gap-1.5 mt-auto">
+        <span className="text-3xl font-semibold tracking-tight leading-none">{value}</span>
+        {unit && <span className="text-xs text-muted-foreground">{unit}</span>}
+      </div>
     </div>
   )
 }

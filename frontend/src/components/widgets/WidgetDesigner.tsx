@@ -3,7 +3,7 @@ import { X, Sliders } from 'lucide-react'
 
 export interface WidgetConfig {
   id: string
-  type: 'gauge' | 'switch' | 'value' | 'chart'
+  type: 'gauge' | 'switch' | 'value' | 'chart' | 'led' | 'slider'
   label: string
   datastream: string
   unit?: string
@@ -25,27 +25,40 @@ interface WidgetDesignerProps {
   devices?: Array<{ id: string; name: string; datastreams?: Array<{ id: string; key: string; type: string }> }>
 }
 
-const WIDGET_TYPES: { type: WidgetConfig['type']; label: string; icon: string; desc: string }[] = [
+export const WIDGET_TYPES: { type: WidgetConfig['type']; label: string; icon: string; desc: string }[] = [
   { type: 'value',  label: 'Value',  icon: '⟡', desc: 'Large numeric readout.' },
   { type: 'gauge',  label: 'Gauge',  icon: '◑', desc: 'Circular arc gauge.' },
   { type: 'chart',  label: 'Chart',  icon: '↗', desc: 'Real-time sparkline.' },
   { type: 'switch', label: 'Switch', icon: '⏻', desc: 'Boolean toggle.' },
+  { type: 'led',    label: 'LED',    icon: '●', desc: 'Status indicator.' },
+  { type: 'slider', label: 'Slider', icon: '⊶', desc: 'Input range slider.' },
 ]
 
-function makeWidget(count: number): WidgetConfig {
+export function makeWidget(type: WidgetConfig['type'], count: number): WidgetConfig {
+  const defaults: any = {
+    value:  { w: 3, h: 2, label: 'Value' },
+    gauge:  { w: 3, h: 2, label: 'Gauge' },
+    chart:  { w: 3, h: 2, label: 'History Chart' },
+    switch: { w: 3, h: 2, label: 'Switch' },
+    led:    { w: 3, h: 2, label: 'LED' },
+    slider: { w: 3, h: 2, label: 'Slider' },
+  }
+  
+  const d = defaults[type] || defaults.value
+
   return {
     id: crypto.randomUUID(),
-    type: 'value',
-    label: 'New Widget',
+    type,
+    label: d.label,
     datastream: '',
     unit: '',
     min: 0,
     max: 100,
     color: '#a855f7',
     x: (count * 3) % 12,
-    y: Math.floor((count * 3) / 12) * 2,
-    w: 3,
-    h: 2,
+    y: Infinity, // Auto-place at the bottom
+    w: d.w,
+    h: d.h,
   }
 }
 
@@ -58,7 +71,7 @@ export function WidgetDesigner({ dashboardId: _id, widgets, onSave, onClose, dev
   )
 
   const add = () => {
-    const w = makeWidget(list.length)
+    const w = makeWidget('value', list.length)
     setList(p => [...p, w])
     setSel(list.length)
   }
@@ -196,7 +209,7 @@ export function WidgetDesigner({ dashboardId: _id, widgets, onSave, onClose, dev
                   <input className={inputCls} value={cur.unit || ''} onChange={e => upd(sel!, { unit: e.target.value })} placeholder="°C, %, V …" />
                 </div>
 
-                {(cur.type === 'gauge' || cur.type === 'chart') && (
+                {(cur.type === 'gauge' || cur.type === 'chart' || cur.type === 'slider') && (
                   <div className="flex gap-3">
                     <div className="flex-1">
                       <label className={labelCls}>Min</label>
@@ -209,9 +222,9 @@ export function WidgetDesigner({ dashboardId: _id, widgets, onSave, onClose, dev
                   </div>
                 )}
 
-                {cur.type === 'chart' && (
+                {(cur.type === 'chart' || cur.type === 'led') && (
                   <div>
-                    <label className={labelCls}>Line Colour</label>
+                    <label className={labelCls}>Colour</label>
                     <div className="flex items-center gap-2">
                       <input type="color" value={cur.color || '#a855f7'} onChange={e => upd(sel!, { color: e.target.value })} className="w-10 h-9 rounded-lg border border-white/10 bg-transparent cursor-pointer" />
                       <input className={`${inputCls} flex-1 font-mono`} value={cur.color || '#a855f7'} onChange={e => upd(sel!, { color: e.target.value })} />

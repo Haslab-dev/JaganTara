@@ -13,6 +13,7 @@ import { createFileRoute } from '@tanstack/react-router'
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as ProjectsRouteImport } from './routes/projects'
 import { Route as ProjectsIdRouteImport } from './routes/projects.$id'
+import { Route as FlowsIdRouteImport } from './routes/flows.$id'
 import { Route as DashboardIdRouteImport } from './routes/dashboard.$id'
 import { Route as DashboardMobileIdRouteImport } from './routes/dashboard.mobile.$id'
 
@@ -41,6 +42,11 @@ const ProjectsIdRoute = ProjectsIdRouteImport.update({
   path: '/$id',
   getParentRoute: () => ProjectsRoute,
 } as any)
+const FlowsIdRoute = FlowsIdRouteImport.update({
+  id: '/flows/$id',
+  path: '/flows/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const DashboardIdRoute = DashboardIdRouteImport.update({
   id: '/dashboard/$id',
   path: '/dashboard/$id',
@@ -56,6 +62,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexLazyRoute
   '/projects': typeof ProjectsRouteWithChildren
   '/dashboard/$id': typeof DashboardIdRoute
+  '/flows/$id': typeof FlowsIdRoute
   '/projects/$id': typeof ProjectsIdRoute
   '/projects/': typeof ProjectsIndexLazyRoute
   '/dashboard/mobile/$id': typeof DashboardMobileIdRoute
@@ -63,6 +70,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexLazyRoute
   '/dashboard/$id': typeof DashboardIdRoute
+  '/flows/$id': typeof FlowsIdRoute
   '/projects/$id': typeof ProjectsIdRoute
   '/projects': typeof ProjectsIndexLazyRoute
   '/dashboard/mobile/$id': typeof DashboardMobileIdRoute
@@ -72,6 +80,7 @@ export interface FileRoutesById {
   '/': typeof IndexLazyRoute
   '/projects': typeof ProjectsRouteWithChildren
   '/dashboard/$id': typeof DashboardIdRoute
+  '/flows/$id': typeof FlowsIdRoute
   '/projects/$id': typeof ProjectsIdRoute
   '/projects/': typeof ProjectsIndexLazyRoute
   '/dashboard/mobile/$id': typeof DashboardMobileIdRoute
@@ -82,6 +91,7 @@ export interface FileRouteTypes {
     | '/'
     | '/projects'
     | '/dashboard/$id'
+    | '/flows/$id'
     | '/projects/$id'
     | '/projects/'
     | '/dashboard/mobile/$id'
@@ -89,6 +99,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/dashboard/$id'
+    | '/flows/$id'
     | '/projects/$id'
     | '/projects'
     | '/dashboard/mobile/$id'
@@ -97,6 +108,7 @@ export interface FileRouteTypes {
     | '/'
     | '/projects'
     | '/dashboard/$id'
+    | '/flows/$id'
     | '/projects/$id'
     | '/projects/'
     | '/dashboard/mobile/$id'
@@ -106,6 +118,7 @@ export interface RootRouteChildren {
   IndexLazyRoute: typeof IndexLazyRoute
   ProjectsRoute: typeof ProjectsRouteWithChildren
   DashboardIdRoute: typeof DashboardIdRoute
+  FlowsIdRoute: typeof FlowsIdRoute
   DashboardMobileIdRoute: typeof DashboardMobileIdRoute
 }
 
@@ -138,6 +151,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/projects/$id'
       preLoaderRoute: typeof ProjectsIdRouteImport
       parentRoute: typeof ProjectsRoute
+    }
+    '/flows/$id': {
+      id: '/flows/$id'
+      path: '/flows/$id'
+      fullPath: '/flows/$id'
+      preLoaderRoute: typeof FlowsIdRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/dashboard/$id': {
       id: '/dashboard/$id'
@@ -174,6 +194,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexLazyRoute: IndexLazyRoute,
   ProjectsRoute: ProjectsRouteWithChildren,
   DashboardIdRoute: DashboardIdRoute,
+  FlowsIdRoute: FlowsIdRoute,
   DashboardMobileIdRoute: DashboardMobileIdRoute,
 }
 export const routeTree = rootRouteImport
